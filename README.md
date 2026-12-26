@@ -8,20 +8,31 @@ A small archive format is a useful way to study what actually happens between a 
 
 The core codec prefixes the zlib payload with a format marker and SHA-256 digest. The inventory workflow checks each round trip and totals the stored sizes. The independent block archive splits text into fixed-size chunks, hashes them, stores identical chunks only once and reconstructs files from ordered references. Its byte count excludes manifest overhead, so it is not directly a full archive size comparison.
 
+### Block packing and verification
+
+The flow follows `block_archive.py`: packing and restoration are separate phases; corruption is rejected before a restored block is accepted.
+
 ```mermaid
 flowchart TD
-    A["Named text files"]
-    B["Encode and verify archives"]
-    C["Hash and deduplicate blocks"]
-    D["Size and integrity report"]
-    A --> B
-    A --> C
-    B --> D
-    C --> D
-    D --> E["CLI or local HTTP response"]
+    F["Named input files"] --> B["Split UTF-8 bytes into fixed blocks"]
+    B --> H["SHA-256 of current block"]
+    H --> D{"Digest already in block store?"}
+    D -->|Yes| R["Reuse existing compressed block"]
+    D -->|No| C["Compress and retain block"]
+    R --> M["Append digest to file manifest"]
+    C --> M
+    M --> N{"Unprocessed blocks or files?"}
+    N -->|Yes| B
+    N -->|No| X["Read next compressed block reference in manifest order"]
+    X --> V{"Restored block digest matches?"}
+    V -->|No| E["Reject corrupted block"]
+    V -->|Yes| P["Append verified bytes to file"]
+    P --> T{"More block references?"}
+    T -->|Yes| X
+    T -->|No| J["Reassemble file contents"]
+    J --> Q["Compare original and restored files"]
+    Q --> O["Unique blocks, stored bytes and verification"]
 ```
-
-The two branches use the same input. `block_archive.py` contributes its own findings to the report assembled by `archive_inventory.py`, so the results can be inspected side by side.
 
 ## Getting started
 
