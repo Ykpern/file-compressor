@@ -1,7 +1,9 @@
 """Chunked archive with per-block checksums and deduplication."""
 
 import hashlib
+import io
 import zlib
+from archive_codec import DEFAULT_LIMIT, inflate
 
 def pack_blocks(files, block_size=32):
     if not 1 <= block_size <= 65536:
@@ -18,14 +20,22 @@ def pack_blocks(files, block_size=32):
         manifest[name] = refs
     return blocks, manifest
 
-def restore_files(blocks, manifest):
+def restore_files(blocks, manifest, max_output_bytes=DEFAULT_LIMIT):
+    if type(max_output_bytes) is not int or max_output_bytes < 0:
+        raise ValueError('Invalid restoration limit')
     restored = {}
+    remaining = max_output_bytes
     for name, refs in manifest.items():
         pieces = []
         for ref in refs:
-            chunk = zlib.decompress(blocks[ref])
+            if ref not in blocks:
+                raise ValueError('Missing block')
+            output = io.BytesIO()
+            used = inflate(io.BytesIO(blocks[ref]), output, min(65536, remaining))
+            chunk = output.getvalue()
             if hashlib.sha256(chunk).hexdigest() != ref:
                 raise ValueError("Corrupted block")
+            remaining -= used
             pieces.append(chunk)
         restored[name] = b"".join(pieces).decode("utf-8")
     return restored

@@ -14,7 +14,7 @@ cd file-compressor
 python report_cli.py --input examples/scenario.json --output report.json
 ```
 
-The report prints to stdout; `--output` also saves JSON.
+The report prints UTF-8 JSON; `--output` also saves it.
 
 ### Direct domain commands
 
@@ -92,6 +92,7 @@ python test_server.py
 python test_block_archive.py
 python test_client.py
 python test_batch_runner.py
+python test_streaming_archive.py
 ```
 
 [`test_block_archive.py`](test_block_archive.py) checks the sample invariants, including:
@@ -101,11 +102,24 @@ self.assertTrue(report['verified'])
 self.assertLessEqual(report['unique_blocks'], report['references'])
 ```
 
+## Streaming archive I/O and restoration limits
+
+The `EPZ1` header and SHA-256 checksum remain compatible with the original codec. [`archive_codec.py`](archive_codec.py) now processes files in 64 KiB chunks, backpatches the content digest when encoding, and verifies the digest while restoring. The decoder rejects truncated streams, trailing bytes and expansion beyond its output budget (64 MiB by default).
+
+```sh
+python archive_codec.py compress README.md demo-stream.cmp
+python archive_codec.py decompress demo-stream.cmp restored-stream.md --max-output-bytes 1048576
+```
+
+Choose new output names. A temporary file in the destination directory is flushed and verified before being published with no-overwrite semantics (rename on Windows, hard-link creation on POSIX). If verification fails, the temporary file is removed and the requested destination remains absent. The block archive now applies the output budget to the reconstructed file set, including repeated references.
+
+`test_streaming_archive.py` exercises zero-length data, exact byte limits, truncated and trailing streams, checksum corruption, repeated block references, non-overwrite behavior and file round trips. The hash detects accidental corruption; it is not a cryptographic signature or an authenticated encryption layer.
+
 ## Known limitations
 
 The block example uses in-memory UTF-8 text and demonstration chunk sizes. It is not a streaming or encrypted backup format.
 
-Further work: Streaming large files, decompression size limits and benchmark comparisons.
+Further work: Large-file throughput benchmarks, a seekable multi-file archive format and authenticated encryption.
 
 <details>
 <summary>HTTP and batch tools — optional local interfaces</summary>
@@ -126,7 +140,7 @@ python batch_runner.py examples/batch.json --workers 2
 ```
 
 - Read: `GET /api/info`, `GET /api/scenario`
-- Execute: `POST /api/run`, `POST /api/batch` (body: `{"items": [...], "workers": 2}`)
+- Execute: `POST /api/run`, `POST /api/batch` (body: `{"items": [...], "workers": 2}`). POST request bodies are limited to 256 KiB, with a five-second socket read timeout.
 - Batch: ID + scenario per entry; 16 items, 4 workers maximum. Ordered results, isolated failures, successful-input SHA-256 fingerprints.
 
 Raw HTTP request in PowerShell:

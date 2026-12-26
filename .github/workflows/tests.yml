@@ -16,3 +16,4 @@ jobs:
       - run: python test_block_archive.py
       - run: python test_client.py
       - run: python test_batch_runner.py
+      - run: python test_streaming_archive.py
