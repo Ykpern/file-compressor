@@ -1,6 +1,5 @@
 from app import compress, decompress
-
-data = b"engineering" * 1000
+data = b'engineering' * 1000
 assert decompress(compress(data)) == data
 assert len(compress(data)) < len(data)
 damaged = bytearray(compress(data))
@@ -10,5 +9,5 @@ try:
 except ValueError:
     pass
 else:
-    raise AssertionError("Corruption accepted")
-print("3 checks passed")
+    raise AssertionError('Corruption accepted')
+print('3 checks passed')
